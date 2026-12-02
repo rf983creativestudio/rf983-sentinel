@@ -16,7 +16,7 @@ This is a backend foundation, not an active internet scanner yet. The health/sta
 
 1. Create a Cloudflare D1 database named `rf983-sentinel-db`.
 2. Copy its database ID into `wrangler.toml`.
-3. In this directory, run `npx wrangler d1 execute rf983-sentinel-db --remote --file=./schema.sql` for the initial schema, or migrate the schema into the configured migrations directory before using Wrangler migrations.
+3. In this directory, run `npx wrangler d1 migrations apply rf983-sentinel-db --remote` to create the database tables.
 4. Set a long random owner token: `npx wrangler secret put ADMIN_API_TOKEN`.
 5. Deploy from this directory with `npx wrangler deploy`.
 6. Test `https://YOUR-WORKER.workers.dev/api/health` and `/api/v1/status`.
