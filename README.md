@@ -47,6 +47,6 @@ Never commit API keys, access tokens, passwords or private credentials to this p
 
 ## Brand Protection Profiles
 
-The registry now includes editable local profiles for all ten identities. Profiles store descriptions, taglines, online properties, asset categories, review priority and management notes. Link states distinguish confirmed NIL entries from NOT SUPPLIED entries. Previously shared project URLs are labelled as earlier-shared links in the profile notes and remain editable.
+The registry now includes editable local profiles for all eleven identities. Profiles store descriptions, taglines, online properties, asset categories, review priority and management notes. Link states distinguish confirmed NIL entries from NOT SUPPLIED entries. Previously shared project URLs are labelled as earlier-shared links in the profile notes and remain editable.
 
 Profiles are stored in the current browser's localStorage and included in version 2 JSON backups. Version 1 backups remain importable; restoring a version 1 backup seeds the current profile list. No profile entry proves ownership, trademark registration or legal protection. This static app does not automatically monitor external platforms.
