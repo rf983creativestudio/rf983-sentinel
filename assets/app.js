@@ -55,6 +55,7 @@ $('#year').textContent=new Date().getFullYear();\nsetupProfiles();
 renderPortfolio();
 $('#portfolioSearch').addEventListener('input',e=>renderPortfolio(e.target.value));
 setupBackup();
+setupBackendStatus();
 setupEvidence();
 refresh();
 
@@ -74,6 +75,39 @@ function setupProfiles(){
  document.addEventListener('click',e=>{const b=e.target.closest('[data-edit-profile]');if(b)edit(b.dataset.editProfile);});
  form.addEventListener('submit',e=>{e.preventDefault();const f=new FormData(form);const p=data.profiles.find(x=>x.id===f.get('id'));if(!p)return;p.tagline=f.get('tagline').trim()||'Not yet established';p.description=f.get('description').trim();p.links=parseLinks(f.get('links'));p.assets=f.get('assets').trim();p.priority=f.get('priority');p.notes=f.get('notes').trim();logActivity('Brand profile updated',p.name);persist();renderPortfolio($('#portfolioSearch').value);closeDialog($('#profileDialog'));toast('Brand profile saved on this browser.');});
 }
+
+function setupBackendStatus(){
+ const section=document.createElement('section');
+ section.className='section';
+ section.id='backendConnection';
+ section.innerHTML='<div class="section-heading"><div><div class="eyebrow">04 — LIVE INFRASTRUCTURE</div><h2>System connection</h2><p>Live read-only status from the RF983 SENTINEL Cloudflare API and D1 database.</p></div><button class="outline-btn" id="refreshBackend">↻ Refresh status</button></div><div class="panel"><div class="panel-head"><div><b id="backendState">Connecting to backend…</b><small id="backendMessage">Checking the live database connection.</small></div><span class="count" id="backendBadge">CHECKING</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px;padding:20px"><div><div class="eyebrow">ACTIVE BRANDS</div><strong id="backendBrands" style="font-size:28px">—</strong></div><div><div class="eyebrow">ENABLED SOURCES</div><strong id="backendSources" style="font-size:28px">—</strong></div><div><div class="eyebrow">FINDINGS TO REVIEW</div><strong id="backendFindings" style="font-size:28px">—</strong></div><div><div class="eyebrow">MONITORING</div><strong id="backendMonitoring" style="font-size:16px">Checking…</strong></div></div></div>';
+ const portfolio=document.querySelector('#portfolio');
+ if(portfolio) portfolio.before(section); else $('.stats').after(section);
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+ async function load(){
+  set('backendState','Connecting to backend…');set('backendBadge','CHECKING');
+  try{
+   const response=await fetch('https://delicate-sky-99b7rf983-sentinel-api.cocora1975.workers.dev/api/v1/status',{method:'GET',cache:'no-store'});
+   if(!response.ok)throw new Error('API returned HTTP '+response.status);
+   const status=await response.json();
+   set('backendState',status.backend==='ready'?'Cloudflare backend connected':'Backend response received');
+   set('backendMessage','Database status retrieved successfully.');
+   set('backendBadge','ONLINE');
+   set('backendBrands',status.counts?.active_brands??'—');
+   set('backendSources',status.counts?.enabled_sources??'—');
+   set('backendFindings',status.counts?.findings_to_review??'—');
+   set('backendMonitoring',status.monitoring==='not_configured'?'Not configured':status.monitoring);
+  }catch(error){
+   set('backendState','Backend connection unavailable');
+   set('backendMessage','Could not retrieve live status. Check Worker deployment and dashboard-origin CORS settings.');
+   set('backendBadge','OFFLINE');
+   set('backendMonitoring','Unavailable');
+  }
+ }
+ $('#refreshBackend').addEventListener('click',load);
+ load();
+}
+
 function setupBackup(){const panel=document.createElement('section');panel.className='backup-tools';panel.innerHTML='<div><div class="eyebrow">WORKSPACE SAFETY</div><h2>Backup & activity</h2><p>Download a portable copy of your catalogue and case log, or restore a previous backup.</p></div><div class="backup-actions"><button class="outline-btn" id="exportBackup">↓ Export backup</button><button class="outline-btn" id="importBackup">↑ Import backup</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div><div class="activity-wrap"><b>Recent activity</b><div id="activityList" class="activity-list"></div></div>';$('.stats').after(panel);$('#exportBackup').addEventListener('click',exportBackup);$('#importBackup').addEventListener('click',()=>$('#backupFile').click());$('#backupFile').addEventListener('change',importBackup);}
 
 })();
