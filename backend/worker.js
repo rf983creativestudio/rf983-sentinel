@@ -75,7 +75,7 @@ const GENERIC_TAGLINES = new Set([
 
 function normalizeMatchText(value) {
   return String(value || "").toLocaleLowerCase().normalize("NFKC")
-    .replace(/[’']/g, "'").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+    .replace(/[’']/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 
 function scoreYoutubeResult(brand, item) {
