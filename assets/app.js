@@ -55,6 +55,7 @@ $('#year').textContent=new Date().getFullYear();\nsetupProfiles();
 renderPortfolio();
 $('#portfolioSearch').addEventListener('input',e=>renderPortfolio(e.target.value));
 setupBackup();
+setupFindingsDashboard();
 setupBackendStatus();
 setupEvidence();
 refresh();
@@ -74,6 +75,48 @@ function setupProfiles(){
  function edit(id){const p=data.profiles.find(x=>x.id===id);if(!p)return;form.elements.id.value=p.id;form.elements.tagline.value=p.tagline==='Not yet established'?'':p.tagline;form.elements.description.value=p.description||'';form.elements.links.value=linkText(p.links||[]);form.elements.assets.value=p.assets||'';form.elements.priority.value=p.priority||'Not set';form.elements.notes.value=p.notes||'';$('#profileDialogTitle').textContent='Manage '+p.name;openDialog('#profileDialog');}
  document.addEventListener('click',e=>{const b=e.target.closest('[data-edit-profile]');if(b)edit(b.dataset.editProfile);});
  form.addEventListener('submit',e=>{e.preventDefault();const f=new FormData(form);const p=data.profiles.find(x=>x.id===f.get('id'));if(!p)return;p.tagline=f.get('tagline').trim()||'Not yet established';p.description=f.get('description').trim();p.links=parseLinks(f.get('links'));p.assets=f.get('assets').trim();p.priority=f.get('priority');p.notes=f.get('notes').trim();logActivity('Brand profile updated',p.name);persist();renderPortfolio($('#portfolioSearch').value);closeDialog($('#profileDialog'));toast('Brand profile saved on this browser.');});
+}
+
+
+function setupFindingsDashboard(){
+ const section=document.createElement('section');
+ section.className='section';
+ section.id='automatedFindings';
+ section.innerHTML='<div class="section-heading"><div><div class="eyebrow">05 — AUTOMATED DISCOVERY</div><h2>Detection review queue</h2><p>Public YouTube search candidates from SENTINEL. Similarity is a lead for investigation, not proof of copying.</p></div><button class="outline-btn" id="refreshFindings">↻ Refresh findings</button></div><div class="filters" id="findingFilters"><button class="filter active" data-finding-filter="all">All candidates</button><button class="filter" data-finding-filter="high">High confidence</button><button class="filter" data-finding-filter="exact">Exact tagline</button></div><div class="panel"><div class="panel-head"><div><b id="findingQueueState">Loading detection results…</b><small id="findingQueueMessage">Retrieving the latest 100 database records.</small></div><span class="count" id="findingQueueCount">LOADING</span></div><div id="automatedFindingsList" class="findings-list"><div class="empty-state">Connecting to the findings database…</div></div></div>';
+ const anchor=document.querySelector('#backendConnection')||document.querySelector('#cases');
+ if(anchor) anchor.before(section); else $('.stats').after(section);
+ let findings=[], active='all';
+ const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+ const validUrl=value=>{try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
+ function render(){
+  const list=findings.filter(f=>active==='all'||(active==='high'&&Number(f.confidence)>=0.8)||(active==='exact'&&f.match_type==='exact_tagline'));
+  set('findingQueueCount',list.length+' SHOWN');
+  const root=$('#automatedFindingsList');
+  if(!list.length){root.innerHTML='<div class="empty-state"><b>No candidates in this filter.</b><p>Try another filter or refresh the queue.</p></div>';return;}
+  root.innerHTML=list.map(f=>{
+   const evidence=(()=>{try{return JSON.parse(f.evidence_json||'{}')}catch{return {}}})();
+   const candidate=validUrl(f.candidate_url), creator=validUrl(f.creator_url);
+   const confidence=Math.round(Number(f.confidence||0)*100);
+   const type=String(f.match_type||'candidate').replaceAll('_',' ');
+   const published=evidence.published_at?new Date(evidence.published_at).toLocaleDateString():'Date unavailable';
+   return '<article class="item-row finding-card"><div class="finding-main"><div class="item-meta"><span class="pill brand-pill">'+safe(f.brand_name||'Unassigned')+'</span><span class="pill">'+safe(type)+'</span><span class="pill">'+confidence+'% signal score</span><span class="pill">'+safe(published)+'</span></div><h3>'+safe(f.title||'Untitled YouTube result')+'</h3><p>'+safe(f.matched_text||'Search result requires manual comparison.')+'</p><div class="item-meta"><span class="pill">Creator: '+safe(f.creator_name||'Not available')+'</span><span class="pill">First seen: '+safe(f.first_seen_at?new Date(f.first_seen_at).toLocaleString():'Unknown')+'</span></div><div class="portfolio-links">'+(candidate?'<a href="'+safe(candidate)+'" target="_blank" rel="noopener noreferrer">Open YouTube result ↗</a>':'')+(creator?'<a href="'+safe(creator)+'" target="_blank" rel="noopener noreferrer">Open channel ↗</a>':'')+'</div></div></article>';
+  }).join('');
+ }
+ async function load(){
+  set('findingQueueState','Loading detection results…');set('findingQueueMessage','Connecting to SENTINEL API.');set('findingQueueCount','LOADING');
+  try{
+   const response=await fetch('https://delicate-sky-99b7rf983-sentinel-api.cocora1975.workers.dev/api/v1/findings',{cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const payload=await response.json();findings=Array.isArray(payload.findings)?payload.findings:[];
+   findings.sort((a,b)=>Number(b.confidence||0)-Number(a.confidence||0));
+   set('findingQueueState',findings.length+' candidate records retrieved');
+   set('findingQueueMessage','Read-only review queue · latest records, sorted by signal score.');
+   render();
+  }catch(error){set('findingQueueState','Could not load findings');set('findingQueueMessage','Check that the Cloudflare Worker is deployed and the findings endpoint is available.');set('findingQueueCount','OFFLINE');$('#automatedFindingsList').innerHTML='<div class="empty-state"><b>Findings service unavailable.</b><p>Refresh later or check the Worker deployment.</p></div>';}
+ }
+ $('#refreshFindings').addEventListener('click',load);
+ document.querySelectorAll('[data-finding-filter]').forEach(b=>b.addEventListener('click',()=>{active=b.dataset.findingFilter;document.querySelectorAll('[data-finding-filter]').forEach(x=>x.classList.toggle('active',x===b));render();}));
+ load();
 }
 
 function setupBackendStatus(){
