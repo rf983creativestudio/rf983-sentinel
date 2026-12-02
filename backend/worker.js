@@ -57,6 +57,82 @@ async function bootstrap(db) {
   return { active_brands: brands.count, enabled_sources: sources.count };
 }
 
+
+function scoreYoutubeResult(brand, item) {
+  const title = String(item.snippet?.title || "");
+  const description = String(item.snippet?.description || "");
+  const haystack = (title + " " + description).toLocaleLowerCase();
+  const brandName = String(brand.name || "").toLocaleLowerCase();
+  const tagline = String(brand.tagline || "").toLocaleLowerCase();
+  if (tagline && tagline !== "not yet established" && haystack.includes(tagline)) return { confidence:0.96, matched:brand.tagline, matchType:"exact_tagline" };
+  if (brandName && haystack.includes(brandName)) return { confidence:0.88, matched:brand.name, matchType:"brand_name" };
+  const tokens = brandName.split(/\\s+/).filter(t => t.length >= 4);
+  const matchedTokens = tokens.filter(t => haystack.includes(t));
+  if (matchedTokens.length) return { confidence:Math.min(0.72,0.45 + matchedTokens.length * 0.1), matched:matchedTokens.join(", "), matchType:"partial_brand_name" };
+  return { confidence:0.35, matched:"Search query returned this result; manual comparison required.", matchType:"query_candidate" };
+}
+
+async function runYoutubeScan(db, apiKey, triggerType) {
+  const scanId = makeId();
+  const startedAt = now();
+  await db.prepare("INSERT INTO scan_runs (id,trigger_type,status,started_at,summary) VALUES (?,?, 'running', ?, ?)")
+    .bind(scanId,triggerType,startedAt,"YouTube public search scan started. Results are leads and require human review.").run();
+  let sourcesChecked = 0;
+  let matchesFound = 0;
+  const errors = [];
+  try {
+    const brandsResult = await db.prepare("SELECT id,name,tagline,official_links_json FROM brands WHERE active=1 ORDER BY priority='High' DESC,name").all();
+    const brands = brandsResult.results || [];
+    for (const brand of brands) {
+      const queryParts = ['"' + brand.name.replace(/"/g,"") + '"'];
+      if (brand.tagline && brand.tagline !== "Not yet established") queryParts.push('"' + brand.tagline.replace(/"/g,"") + '"');
+      const params = new URLSearchParams({part:"snippet",q:queryParts.join("|"),type:"video,channel",maxResults:"10",regionCode:"IN",safeSearch:"none",key:apiKey});
+      try {
+        const response = await fetch("https://www.googleapis.com/youtube/v3/search?" + params.toString());
+        const payload = await response.json();
+        sourcesChecked++;
+        if (!response.ok) {
+          errors.push(brand.name + ": " + (payload.error?.message || "YouTube API request failed"));
+          continue;
+        }
+        const youtubeSource = await db.prepare("SELECT id FROM monitored_sources WHERE brand_id=? AND platform='youtube' AND enabled=1 LIMIT 1").bind(brand.id).first();
+        for (const item of (payload.items || [])) {
+          if (!item.id || !item.snippet) continue;
+          const kind = item.id.kind || "";
+          if (kind.includes("playlist")) continue;
+          const videoId = item.id.videoId;
+          const channelId = item.id.channelId || item.snippet.channelId;
+          const candidateUrl = videoId ? "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId) : channelId ? "https://www.youtube.com/channel/" + encodeURIComponent(channelId) : "";
+          if (!candidateUrl) continue;
+          const score = scoreYoutubeResult(brand,item);
+          const existing = await db.prepare("SELECT id FROM findings WHERE brand_id=? AND platform='youtube' AND candidate_url=? LIMIT 1").bind(brand.id,candidateUrl).first();
+          const evidence = JSON.stringify({query:queryParts.join(" OR "),resource_kind:kind,published_at:item.snippet.publishedAt || null,channel_id:channelId || null,thumbnail:item.snippet.thumbnails?.medium?.url || item.snippet.thumbnails?.default?.url || null,description:item.snippet.description || "",api:"YouTube Data API v3"});
+          if (existing) {
+            await db.prepare("UPDATE findings SET scan_id=?,confidence=?,last_seen_at=?,matched_text=?,evidence_json=? WHERE id=?")
+              .bind(scanId,score.confidence,now(),score.matched,evidence,existing.id).run();
+          } else {
+            await db.prepare("INSERT INTO findings (id,brand_id,source_id,scan_id,platform,match_type,confidence,review_status,title,candidate_url,creator_name,creator_url,matched_text,evidence_json,first_seen_at,last_seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+              .bind(makeId(),brand.id,youtubeSource?.id || null,scanId,"youtube",score.matchType,score.confidence,"needs_review",item.snippet.title || "Untitled YouTube result",candidateUrl,item.snippet.channelTitle || null,channelId ? "https://www.youtube.com/channel/" + encodeURIComponent(channelId) : null,score.matched,evidence,now(),now()).run();
+          }
+          matchesFound++;
+        }
+        await db.prepare("UPDATE monitored_sources SET last_checked_at=?,last_status='checked' WHERE brand_id=? AND platform='youtube' AND enabled=1").bind(now(),brand.id).run();
+      } catch (error) {
+        errors.push(brand.name + ": " + String(error));
+      }
+    }
+    const status = errors.length ? (sourcesChecked ? "partial" : "failed") : "completed";
+    const summary = "YouTube scan finished. " + sourcesChecked + " brand searches checked; " + matchesFound + " candidate results processed. " + errors.length + " errors. All candidates require owner review.";
+    await db.prepare("UPDATE scan_runs SET status=?,finished_at=?,sources_checked=?,matches_found=?,summary=? WHERE id=?")
+      .bind(status,now(),sourcesChecked,matchesFound,summary + (errors.length ? " Errors: " + errors.slice(0,5).join(" | ") : ""),scanId).run();
+    return {scan_id:scanId,status,sources_checked:sourcesChecked,matches_found:matchesFound,errors};
+  } catch (error) {
+    await db.prepare("UPDATE scan_runs SET status='failed',finished_at=?,sources_checked=?,matches_found=?,summary=? WHERE id=?")
+      .bind(now(),sourcesChecked,matchesFound,"YouTube scan failed: " + String(error),scanId).run();
+    throw error;
+  }
+}
+
 async function recordRun(db, triggerType) {
   const id = makeId();
   const started = now();
@@ -79,7 +155,7 @@ async function handleRequest(request, env) {
 
   const url = new URL(request.url);
   if (url.pathname === "/api/health" && request.method === "GET") {
-    return json({service:"RF983 SENTINEL API",status:"online",environment:env.APP_ENV||"unknown",database_bound:Boolean(env.DB),monitoring_enabled:false,message:"Backend foundation is online. External monitoring connectors still require configuration."},200,origin);
+    return json({service:"RF983 SENTINEL API",status:"online",environment:env.APP_ENV||"unknown",database_bound:Boolean(env.DB),monitoring_enabled:Boolean(env.YOUTUBE_API_KEY),youtube_configured:Boolean(env.YOUTUBE_API_KEY),message:env.YOUTUBE_API_KEY?"YouTube connector is configured.":"Add the YOUTUBE_API_KEY secret to enable YouTube public search."},200,origin);
   }
 
   if (!url.pathname.startsWith("/api/v1/")) return json({error:"Not found"},404,origin);
@@ -92,7 +168,12 @@ async function handleRequest(request, env) {
       env.DB.prepare("SELECT COUNT(*) AS count FROM findings WHERE review_status='needs_review'").first(),
       env.DB.prepare("SELECT id,trigger_type,status,started_at,finished_at,sources_checked,matches_found,summary FROM scan_runs ORDER BY started_at DESC LIMIT 5").all()
     ]);
-    return json({service:"RF983 SENTINEL",backend:"ready",monitoring:"not_configured",counts:{active_brands:brands.count,enabled_sources:sources.count,findings_to_review:findings.count},recent_runs:scans.results},200,origin);
+    return json({service:"RF983 SENTINEL",backend:"ready",monitoring:env.YOUTUBE_API_KEY?"youtube_configured":"not_configured",counts:{active_brands:brands.count,enabled_sources:sources.count,findings_to_review:findings.count},recent_runs:scans.results},200,origin);
+  }
+
+  if (url.pathname === "/api/v1/findings" && request.method === "GET") {
+    const result = await env.DB.prepare("SELECT f.id,f.brand_id,b.name AS brand_name,f.platform,f.match_type,f.confidence,f.review_status,f.title,f.candidate_url,f.creator_name,f.creator_url,f.matched_text,f.first_seen_at,f.last_seen_at,f.evidence_json FROM findings f JOIN brands b ON b.id=f.brand_id ORDER BY f.created_at DESC LIMIT 100").all();
+    return json({findings:result.results},200,origin);
   }
 
   if (url.pathname === "/api/v1/scans" && request.method === "GET") {
@@ -108,8 +189,9 @@ async function handleRequest(request, env) {
 
   if (url.pathname === "/api/v1/scan" && request.method === "POST") {
     if (!authorized(request,env)) return json({error:"Owner authorization required."},401,origin);
-    const id = await recordRun(env.DB,"manual");
-    return json({accepted:true,scan_id:id,status:"queued",note:"This foundation release records the request only. Platform connectors will be activated in later phases."},202,origin);
+    if (!env.YOUTUBE_API_KEY) return json({error:"YouTube connector is not configured. Add YOUTUBE_API_KEY as a Worker secret first."},503,origin);
+    const result = await runYoutubeScan(env.DB,env.YOUTUBE_API_KEY,"manual");
+    return json({accepted:true,...result},200,origin);
   }
 
   return json({error:"Route not found"},404,origin);
@@ -124,10 +206,14 @@ export default {
   },
   async scheduled(controller,env,ctx) {
     if (!env.DB) return;
+    if (env.YOUTUBE_API_KEY) {
+      ctx.waitUntil(runYoutubeScan(env.DB,env.YOUTUBE_API_KEY,"scheduled"));
+      return;
+    }
     const id = makeId();
     const started = now();
     ctx.waitUntil(env.DB.prepare(
       "INSERT INTO scan_runs (id,trigger_type,status,started_at,summary) VALUES (?,'scheduled','skipped',?,?)"
-    ).bind(id,started,"Scheduled heartbeat recorded. No external connectors are active yet.").run());
+    ).bind(id,started,"Scheduled scan skipped because YOUTUBE_API_KEY is not configured.").run());
   }
 };
