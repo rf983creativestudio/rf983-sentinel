@@ -2,7 +2,7 @@
 
 Intelligent brand protection and content monitoring workspace for RF983 PRODUCTIONS.
 
-## Current MVP
+## RF983 Digital Asset Registry\n\nThe initial registry includes ten identities supplied by the owner: RF983 PRODUCTIONS, RAILFAN983, RAILFAN983 2.0, MAZHAFRAME STUDIOS, COCORA, RF983 CREATIVE STUDIO, APOSTORIA, RF983 SENTINEL, RF983 STRING ART STUDIO and RF983 MOTION. Taglines marked 'Not yet established' are intentionally left unconfirmed. RAILFAN983 includes the supplied Google Sites and YouTube links. Registry entries are an administrative inventory only and do not establish legal ownership or protection.\n\n## Current MVP
 
 A responsive static web application for manually documenting original creative works and potential unauthorised uses.
 
