@@ -1,0 +1,16 @@
+name = "rf983-sentinel-api"
+main = "worker.js"
+compatibility_date = "2026-12-02"
+
+[vars]
+APP_ENV = "production"
+ALLOWED_ORIGIN = "https://rf983creativestudio.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rf983-sentinel-db"
+database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 */6 * * *"]
