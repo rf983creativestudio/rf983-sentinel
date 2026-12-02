@@ -209,14 +209,14 @@ async function handleRequest(request, env) {
     const [brands,sources,findings,scans] = await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS count FROM brands WHERE active=1").first(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM monitored_sources WHERE enabled=1").first(),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM findings WHERE review_status='needs_review'").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM findings WHERE review_status='needs_review' AND confidence>=0.45 AND (json_extract(evidence_json,'$.channel_id') IS NULL OR json_extract(evidence_json,'$.channel_id') NOT IN ('UCd7fqRRwHl8mUtDfZHJj0WA','UCkWiFE11V_QUM6yylayZgjQ','UCydbo4PMmZPCTTCY5ouSXug','UCilY5e6Abuu5QLNyHgy2GUA','UC_ovdMjc59IFbnh-d7iDmRA'))").first(),
       env.DB.prepare("SELECT id,trigger_type,status,started_at,finished_at,sources_checked,matches_found,summary FROM scan_runs ORDER BY started_at DESC LIMIT 5").all()
     ]);
     return json({service:"RF983 SENTINEL",backend:"ready",monitoring:env.YOUTUBE_API_KEY?"youtube_configured":"not_configured",counts:{active_brands:brands.count,enabled_sources:sources.count,findings_to_review:findings.count},recent_runs:scans.results},200,origin);
   }
 
   if (url.pathname === "/api/v1/findings" && request.method === "GET") {
-    const result = await env.DB.prepare("SELECT f.id,f.brand_id,b.name AS brand_name,f.platform,f.match_type,f.confidence,f.review_status,f.title,f.candidate_url,f.creator_name,f.creator_url,f.matched_text,f.first_seen_at,f.last_seen_at,f.evidence_json FROM findings f JOIN brands b ON b.id=f.brand_id ORDER BY f.created_at DESC LIMIT 100").all();
+    const result = await env.DB.prepare("SELECT f.id,f.brand_id,b.name AS brand_name,f.platform,f.match_type,f.confidence,f.review_status,f.title,f.candidate_url,f.creator_name,f.creator_url,f.matched_text,f.first_seen_at,f.last_seen_at,f.evidence_json FROM findings f JOIN brands b ON b.id=f.brand_id WHERE f.confidence>=0.45 AND (json_extract(f.evidence_json,'$.channel_id') IS NULL OR json_extract(f.evidence_json,'$.channel_id') NOT IN ('UCd7fqRRwHl8mUtDfZHJj0WA','UCkWiFE11V_QUM6yylayZgjQ','UCydbo4PMmZPCTTCY5ouSXug','UCilY5e6Abuu5QLNyHgy2GUA','UC_ovdMjc59IFbnh-d7iDmRA')) ORDER BY f.created_at DESC LIMIT 100").all();
     return json({findings:result.results},200,origin);
   }
 
