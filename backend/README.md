@@ -44,3 +44,14 @@ Never place `ADMIN_API_TOKEN`, API keys or provider secrets in GitHub Pages Java
 8. Warning drafts, approval workflow and reporting.
 
 Similarity is a lead, not proof of copying or infringement. Every finding must remain reviewable by the owner.
+
+## YouTube connector activation
+
+1. In Google Cloud Console, create/select a project and enable **YouTube Data API v3**.
+2. Create an API key for public-data access. Restrict the key to the YouTube Data API v3. Do not put the key in GitHub or browser JavaScript.
+3. In Cloudflare, open the Worker → Settings → Variables and Secrets → Add secret. Use the name `YOUTUBE_API_KEY` and paste the key as the secret value.
+4. Save and deploy the Worker.
+5. A manual scan can then be requested with `POST /api/v1/scan` and the owner Authorization header. Scheduled scans run every six hours while the key is configured.
+6. Review results at `GET /api/v1/findings`. Search results are possible matches only; the scanner does not decide infringement or contact creators.
+
+The YouTube Data API currently documents a default limit of 100 `search.list` calls per day. This connector uses up to one search call per active brand per scan (currently 11) and does not paginate. Four scheduled scans per day therefore use up to 44 search calls, before manual runs. Monitor actual quota in Google Cloud Console. API quotas and provider policies can change.
