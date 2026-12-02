@@ -3,6 +3,21 @@ const $ = s => document.querySelector(s);
 const KEY = 'rf983-sentinel-v1';
 let data = {works:[],cases:[],activity:[],evidence:[]};
 try { const saved = JSON.parse(localStorage.getItem(KEY)); if(saved && Array.isArray(saved.works) && Array.isArray(saved.cases)) data={...saved,activity:Array.isArray(saved.activity)?saved.activity:[],evidence:Array.isArray(saved.evidence)?saved.evidence:[]}; } catch {}
+
+const portfolio=[
+{name:'RF983 PRODUCTIONS',tagline:'Where Music Meets Emotions.',type:'Creative production brand',links:[]},
+{name:'RAILFAN983',tagline:'𝙁𝙪𝙚𝙡𝙞𝙣𝙜 𝙔𝙤𝙪𝙧 𝙋𝙖𝙨𝙨𝙞𝙤𝙣 𝙛𝙤𝙧 𝙏𝙧𝙖𝙞𝙣𝙨',type:'Railway media brand',links:[{label:'Website',url:'https://sites.google.com/view/railfan983/home'},{label:'YouTube',url:'https://www.youtube.com/@railfan983'}]},
+{name:'RAILFAN983 2.0',tagline:'Not yet established',type:'Railway media brand',links:[]},
+{name:'MAZHAFRAME STUDIOS',tagline:'Not yet established',type:'Studio / creative brand',links:[]},
+{name:'COCORA',tagline:'Nature, Shaped for You.',type:'Coconut-shell products brand',links:[]},
+{name:'RF983 CREATIVE STUDIO',tagline:'Creativity. Technology. Impact.',type:'Digital creative agency',links:[]},
+{name:'APOSTORIA',tagline:'What Is the World Worth Without the Soul?',type:'Christian knowledge platform',links:[]},
+{name:'RF983 SENTINEL',tagline:'Not yet established',type:'Digital asset protection workspace',links:[]},
+{name:'RF983 STRING ART STUDIO',tagline:'Not yet established',type:'Creative software / string art',links:[]},
+{name:'RF983 MOTION',tagline:'Not yet established',type:'AI video creation project',links:[]}
+];
+function renderPortfolio(query=''){const root=$('#portfolioGrid');if(!root)return;const q=query.trim().toLowerCase();const matches=portfolio.filter(p=>(p.name+' '+p.tagline+' '+p.type).toLowerCase().includes(q));root.innerHTML=matches.length?matches.map((p,i)=>'<article class="portfolio-card"><div class="portfolio-card-top"><span class="portfolio-index">'+String(portfolio.indexOf(p)+1).padStart(2,'0')+'</span><span class="registry-state">REGISTERED</span></div><h3>'+safe(p.name)+'</h3><p class="portfolio-tagline">'+safe(p.tagline)+'</p><span class="portfolio-type">'+safe(p.type)+'</span>'+(p.links.length?'<div class="portfolio-links">'+p.links.map(l=>'<a href="'+safe(l.url)+'" target="_blank" rel="noopener noreferrer">'+safe(l.label)+' ↗</a>').join('')+'</div>':'')+'</article>').join(''):'<div class="empty-state portfolio-empty">No registry entries match that search.</div>';}
+
 let filter = 'all';
 const safe = value => String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { toast('Could not save. Browser storage may be full or disabled.'); } };
@@ -32,6 +47,8 @@ document.addEventListener('change',e=>{if(e.target.matches('[data-status]')){con
 document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderCases();}));
 $('#themeBtn').addEventListener('click',()=>{document.body.classList.toggle('high-contrast');toast('Display preference toggled.');});
 $('#year').textContent=new Date().getFullYear();
+renderPortfolio();
+$('#portfolioSearch').addEventListener('input',e=>renderPortfolio(e.target.value));
 setupBackup();
 setupEvidence();
 refresh();
