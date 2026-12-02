@@ -58,18 +58,58 @@ async function bootstrap(db) {
 }
 
 
+// Channel IDs belonging to the owner's own portfolio. These are excluded from
+// third-party infringement leads; add verified IDs here as more official channels are linked.
+const OFFICIAL_YOUTUBE_CHANNELS = new Set([
+  "UCd7fqRRwHl8mUtDfZHJj0WA", // RF983 PRODUCTIONS
+  "UCkWiFE11V_QUM6yylayZgjQ", // RAILFAN983
+  "UCydbo4PMmZPCTTCY5ouSXug", // RAILFAN983 2.0
+  "UCilY5e6Abuu5QLNyHgy2GUA", // MAZHAFRAME STUDIOS
+  "UC_ovdMjc59IFbnh-d7iDmRA"  // COCORA
+]);
+
+const GENERIC_TAGLINES = new Set([
+  "where music meets emotions.",
+  "your gateway to a world of possibilities"
+]);
+
+function normalizeMatchText(value) {
+  return String(value || "").toLocaleLowerCase().normalize("NFKC")
+    .replace(/[’']/g, "'").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+}
+
 function scoreYoutubeResult(brand, item) {
   const title = String(item.snippet?.title || "");
   const description = String(item.snippet?.description || "");
-  const haystack = (title + " " + description).toLocaleLowerCase();
-  const brandName = String(brand.name || "").toLocaleLowerCase();
-  const tagline = String(brand.tagline || "").toLocaleLowerCase();
-  if (tagline && tagline !== "not yet established" && haystack.includes(tagline)) return { confidence:0.96, matched:brand.tagline, matchType:"exact_tagline" };
-  if (brandName && haystack.includes(brandName)) return { confidence:0.88, matched:brand.name, matchType:"brand_name" };
-  const tokens = brandName.split(/\\s+/).filter(t => t.length >= 4);
-  const matchedTokens = tokens.filter(t => haystack.includes(t));
-  if (matchedTokens.length) return { confidence:Math.min(0.72,0.45 + matchedTokens.length * 0.1), matched:matchedTokens.join(", "), matchType:"partial_brand_name" };
-  return { confidence:0.35, matched:"Search query returned this result; manual comparison required.", matchType:"query_candidate" };
+  const channel = String(item.snippet?.channelTitle || "");
+  const titleNorm = normalizeMatchText(title);
+  const channelNorm = normalizeMatchText(channel);
+  const haystack = normalizeMatchText(title + " " + description);
+  const brandNorm = normalizeMatchText(brand.name);
+  const taglineNorm = normalizeMatchText(brand.tagline);
+  const taglineIsGeneric = GENERIC_TAGLINES.has(String(brand.tagline || "").toLocaleLowerCase().trim());
+
+  if (taglineNorm && taglineNorm !== "not yet established" && haystack.includes(taglineNorm)) {
+    const brandContext = haystack.includes(brandNorm) || channelNorm.includes(brandNorm);
+    return {
+      confidence: taglineIsGeneric ? (brandContext ? 0.78 : 0.58) : (brandContext ? 0.99 : 0.91),
+      matched: brand.tagline,
+      matchType: taglineIsGeneric ? "generic_tagline_reference" : "exact_tagline"
+    };
+  }
+
+  if (brandNorm && (titleNorm.includes(brandNorm) || channelNorm === brandNorm || haystack.includes(brandNorm))) {
+    return { confidence:channelNorm === brandNorm ? 0.97 : 0.88, matched:brand.name, matchType:"brand_name" };
+  }
+
+  // Partial matches require complete word tokens, not arbitrary substrings.
+  const tokens = brandNorm.split(" ").filter(t => t.length >= 5 && !["studio","studios","creative"].includes(t));
+  const matchedTokens = tokens.filter(t => (" " + haystack + " ").includes(" " + t + " "));
+  if (matchedTokens.length) {
+    return { confidence:Math.min(0.72,0.48 + matchedTokens.length * 0.12), matched:matchedTokens.join(", "), matchType:"partial_brand_name" };
+  }
+
+  return { confidence:0.30, matched:"Search-query candidate only; no meaningful brand phrase found.", matchType:"query_candidate" };
 }
 
 async function runYoutubeScan(db, apiKey, triggerType) {
@@ -104,7 +144,11 @@ async function runYoutubeScan(db, apiKey, triggerType) {
           const channelId = item.id.channelId || item.snippet.channelId;
           const candidateUrl = videoId ? "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId) : channelId ? "https://www.youtube.com/channel/" + encodeURIComponent(channelId) : "";
           if (!candidateUrl) continue;
+          // Never flag the owner's own verified YouTube channels as third-party matches.
+          if (channelId && OFFICIAL_YOUTUBE_CHANNELS.has(channelId)) continue;
           const score = scoreYoutubeResult(brand,item);
+          // Search APIs return broad candidates; only persist results with a meaningful text signal.
+          if (score.confidence < 0.45) continue;
           const existing = await db.prepare("SELECT id FROM findings WHERE brand_id=? AND platform='youtube' AND candidate_url=? LIMIT 1").bind(brand.id,candidateUrl).first();
           const evidence = JSON.stringify({query:queryParts.join(" OR "),resource_kind:kind,published_at:item.snippet.publishedAt || null,channel_id:channelId || null,thumbnail:item.snippet.thumbnails?.medium?.url || item.snippet.thumbnails?.default?.url || null,description:item.snippet.description || "",api:"YouTube Data API v3"});
           if (existing) {
