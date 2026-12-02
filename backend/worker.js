@@ -14,7 +14,7 @@ const now = () => new Date().toISOString();
 
 function allowedOrigin(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = (env.ALLOWED_ORIGIN || "").split(",").map(v => v.trim()).filter(Boolean);
+  const allowed = (env.ALLOWED_ORIGIN || "https://rf983creativestudio.github.io").split(",").map(v => v.trim()).filter(Boolean);
   return allowed.includes(origin) ? origin : (allowed[0] || "null");
 }
 
