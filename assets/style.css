@@ -11,3 +11,9 @@
 .brand-metrics{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.brand-metrics span{font:9px 'DM Mono';color:var(--muted);border:1px solid var(--line);padding:7px 8px;border-radius:4px}.brand-metrics b{font-size:13px;color:var(--gold);margin-right:3px}.brand-pill{border:1px solid #38546b;color:#b7d5eb}.portfolio-card .profile-card-foot>span{max-width:75%;line-height:1.5;overflow-wrap:anywhere}
 
 .findings-list{padding:0 22px}.finding-card{align-items:flex-start}.finding-main{min-width:0;width:100%}.finding-main h3{margin:12px 0 8px;overflow-wrap:anywhere}.finding-main>p{color:var(--muted);font-size:13px;line-height:1.65}.finding-main .item-meta{flex-wrap:wrap}.finding-main .portfolio-links{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px}.finding-main .portfolio-links a{color:var(--blue);font-size:12px;text-decoration:none}.finding-main .portfolio-links a:hover{text-decoration:underline}@media(max-width:650px){.findings-list{padding:0 12px}.finding-card{padding:18px 0}}
+
+
+.finding-review-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px;padding-top:13px;border-top:1px solid var(--line)}
+.finding-review-actions .tiny-btn{font-size:10px;padding:8px 11px;border-radius:5px}
+.finding-review-actions .tiny-btn:hover{border-color:var(--green);color:var(--green)}
+.finding-review-actions .pill{font-size:9px;line-height:1.5}
