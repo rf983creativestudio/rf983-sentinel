@@ -228,7 +228,7 @@ async function handleRequest(request, env) {
     const reviewStatus = String(body.status || "").trim();
     const allowedStatuses = new Set(["needs_review","relevant","false_positive","official","suspicious","confirmed"]);
     if (!findingId || findingId.length > 128) return json({error:"A valid finding ID is required."},400,origin);
-    if (!allowedStatuses.has(reviewStatus) || reviewStatus === "needs_review") return json({error:"Unsupported review status."},400,origin);
+    if (!allowedStatuses.has(reviewStatus)) return json({error:"Unsupported review status."},400,origin);
     const finding = await env.DB.prepare("SELECT id,brand_id,review_status FROM findings WHERE id=?").bind(findingId).first();
     if (!finding) return json({error:"Finding not found."},404,origin);
     const note = String(body.note || "").trim().slice(0,1000);
