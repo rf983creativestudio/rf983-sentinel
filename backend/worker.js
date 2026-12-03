@@ -220,6 +220,26 @@ async function handleRequest(request, env) {
     return json({findings:result.results},200,origin);
   }
 
+  if (url.pathname === "/api/v1/findings/review" && request.method === "POST") {
+    if (!authorized(request,env)) return json({error:"Owner authorization required."},401,origin);
+    let body;
+    try { body = await request.json(); } catch { return json({error:"Request body must be valid JSON."},400,origin); }
+    const findingId = String(body.id || "").trim();
+    const reviewStatus = String(body.status || "").trim();
+    const allowedStatuses = new Set(["needs_review","relevant","false_positive","official","suspicious","confirmed"]);
+    if (!findingId || findingId.length > 128) return json({error:"A valid finding ID is required."},400,origin);
+    if (!allowedStatuses.has(reviewStatus) || reviewStatus === "needs_review") return json({error:"Unsupported review status."},400,origin);
+    const finding = await env.DB.prepare("SELECT id,brand_id,review_status FROM findings WHERE id=?").bind(findingId).first();
+    if (!finding) return json({error:"Finding not found."},404,origin);
+    const note = String(body.note || "").trim().slice(0,1000);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE findings SET review_status=? WHERE id=?").bind(reviewStatus,findingId),
+      env.DB.prepare("INSERT INTO audit_events (id,event_type,entity_type,entity_id,details_json) VALUES (?,?,?,?,?)")
+        .bind(makeId(),"finding_reviewed","finding",findingId,JSON.stringify({from:finding.review_status,to:reviewStatus,note}))
+    ]);
+    return json({success:true,id:findingId,review_status:reviewStatus},200,origin);
+  }
+
   if (url.pathname === "/api/v1/scans" && request.method === "GET") {
     const result = await env.DB.prepare("SELECT * FROM scan_runs ORDER BY started_at DESC LIMIT 25").all();
     return json({scans:result.results},200,origin);
