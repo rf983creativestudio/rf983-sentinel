@@ -51,7 +51,8 @@ document.addEventListener('click',e=>{const ev=e.target.closest('[data-delete-ev
 document.addEventListener('change',e=>{if(e.target.matches('[data-status]')){const c=data.cases.find(x=>x.id===e.target.dataset.status);if(c){c.status=e.target.value;logActivity('Case status changed',c.title+' → '+c.status);persist();refresh();toast('Case status updated.');}}});
 document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderCases();}));
 $('#themeBtn').addEventListener('click',()=>{document.body.classList.toggle('high-contrast');toast('Display preference toggled.');});
-$('#year').textContent=new Date().getFullYear();\nsetupProfiles();
+$('#year').textContent=new Date().getFullYear();
+setupProfiles();
 renderPortfolio();
 $('#portfolioSearch').addEventListener('input',e=>renderPortfolio(e.target.value));
 setupBackup();
