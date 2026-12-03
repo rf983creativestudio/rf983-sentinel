@@ -82,14 +82,20 @@ function setupFindingsDashboard(){
  const section=document.createElement('section');
  section.className='section';
  section.id='automatedFindings';
- section.innerHTML='<div class="section-heading"><div><div class="eyebrow">05 — AUTOMATED DISCOVERY</div><h2>Detection review queue</h2><p>Public YouTube search candidates from SENTINEL. Similarity is a lead for investigation, not proof of copying.</p></div><button class="outline-btn" id="refreshFindings">↻ Refresh findings</button></div><div class="filters" id="findingFilters"><button class="filter active" data-finding-filter="all">All candidates</button><button class="filter" data-finding-filter="high">High confidence</button><button class="filter" data-finding-filter="exact">Exact tagline</button></div><div class="panel"><div class="panel-head"><div><b id="findingQueueState">Loading detection results…</b><small id="findingQueueMessage">Retrieving the latest 100 database records.</small></div><span class="count" id="findingQueueCount">LOADING</span></div><div id="automatedFindingsList" class="findings-list"><div class="empty-state">Connecting to the findings database…</div></div></div>';
+ section.innerHTML='<div class="section-heading"><div><div class="eyebrow">05 — AUTOMATED DISCOVERY</div><h2>Detection review queue</h2><p>Public YouTube search candidates. A match is an investigation lead, not proof of copying.</p></div><button class="outline-btn" id="refreshFindings">↻ Refresh findings</button></div><div class="filters" id="findingFilters"><button class="filter active" data-finding-filter="all">All candidates</button><button class="filter" data-finding-filter="high">High confidence</button><button class="filter" data-finding-filter="exact">Exact tagline</button><button class="filter" data-finding-filter="pending">Needs review</button></div><div class="panel"><div class="panel-head"><div><b id="findingQueueState">Loading detection results…</b><small id="findingQueueMessage">Retrieving the latest database records.</small></div><span class="count" id="findingQueueCount">LOADING</span></div><div id="automatedFindingsList" class="findings-list"><div class="empty-state">Connecting to the findings database…</div></div></div>';
  const anchor=document.querySelector('#backendConnection')||document.querySelector('#cases');
  if(anchor) anchor.before(section); else $('.stats').after(section);
- let findings=[], active='all';
+ let findings=[], active='pending', ownerToken='';
  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
  const validUrl=value=>{try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
+ const statusLabel=s=>({needs_review:'Needs review',relevant:'Relevant',false_positive:'False positive',official:'Official account/content',suspicious:'Suspicious — investigate',confirmed:'Confirmed by owner'}[s]||s||'Needs review');
  function render(){
-  const list=findings.filter(f=>active==='all'||(active==='high'&&Number(f.confidence)>=0.8)||(active==='exact'&&f.match_type==='exact_tagline'));
+  const list=findings.filter(f=>{
+   if(active==='high')return Number(f.confidence)>=0.8;
+   if(active==='exact')return f.match_type==='exact_tagline';
+   if(active==='pending')return !f.review_status||f.review_status==='needs_review';
+   return true;
+  });
   set('findingQueueCount',list.length+' SHOWN');
   const root=$('#automatedFindingsList');
   if(!list.length){root.innerHTML='<div class="empty-state"><b>No candidates in this filter.</b><p>Try another filter or refresh the queue.</p></div>';return;}
@@ -99,7 +105,11 @@ function setupFindingsDashboard(){
    const confidence=Math.round(Number(f.confidence||0)*100);
    const type=String(f.match_type||'candidate').replaceAll('_',' ');
    const published=evidence.published_at?new Date(evidence.published_at).toLocaleDateString():'Date unavailable';
-   return '<article class="item-row finding-card"><div class="finding-main"><div class="item-meta"><span class="pill brand-pill">'+safe(f.brand_name||'Unassigned')+'</span><span class="pill">'+safe(type)+'</span><span class="pill">'+confidence+'% signal score</span><span class="pill">'+safe(published)+'</span></div><h3>'+safe(f.title||'Untitled YouTube result')+'</h3><p>'+safe(f.matched_text||'Search result requires manual comparison.')+'</p><div class="item-meta"><span class="pill">Creator: '+safe(f.creator_name||'Not available')+'</span><span class="pill">First seen: '+safe(f.first_seen_at?new Date(f.first_seen_at).toLocaleString():'Unknown')+'</span></div><div class="portfolio-links">'+(candidate?'<a href="'+safe(candidate)+'" target="_blank" rel="noopener noreferrer">Open YouTube result ↗</a>':'')+(creator?'<a href="'+safe(creator)+'" target="_blank" rel="noopener noreferrer">Open channel ↗</a>':'')+'</div></div></article>';
+   const status=f.review_status||'needs_review';
+   const actions=status==='needs_review'
+    ? '<div class="finding-review-actions"><button class="tiny-btn" data-review="relevant" data-id="'+safe(f.id)+'">Relevant</button><button class="tiny-btn" data-review="false_positive" data-id="'+safe(f.id)+'">False positive</button><button class="tiny-btn" data-review="official" data-id="'+safe(f.id)+'">Official</button><button class="tiny-btn" data-review="suspicious" data-id="'+safe(f.id)+'">Suspicious</button><button class="tiny-btn" data-review="confirmed" data-id="'+safe(f.id)+'">Confirm</button></div>'
+    : '<div class="finding-review-actions"><span class="pill">Reviewed: '+safe(statusLabel(status))+'</span><button class="tiny-btn" data-review="needs_review" data-id="'+safe(f.id)+'">Reopen review</button></div>';
+   return '<article class="item-row finding-card"><div class="finding-main"><div class="item-meta"><span class="pill brand-pill">'+safe(f.brand_name||'Unassigned')+'</span><span class="pill">'+safe(type)+'</span><span class="pill">'+confidence+'% signal score</span><span class="pill">'+safe(published)+'</span><span class="pill">'+safe(statusLabel(status))+'</span></div><h3>'+safe(f.title||'Untitled YouTube result')+'</h3><p>'+safe(f.matched_text||'Search result requires manual comparison.')+'</p><div class="item-meta"><span class="pill">Creator: '+safe(f.creator_name||'Not available')+'</span><span class="pill">First seen: '+safe(f.first_seen_at?new Date(f.first_seen_at).toLocaleString():'Unknown')+'</span></div><div class="portfolio-links">'+(candidate?'<a href="'+safe(candidate)+'" target="_blank" rel="noopener noreferrer">Open YouTube result ↗</a>':'')+(creator?'<a href="'+safe(creator)+'" target="_blank" rel="noopener noreferrer">Open channel ↗</a>':'')+'</div>'+actions+'</div></article>';
   }).join('');
  }
  async function load(){
@@ -110,12 +120,33 @@ function setupFindingsDashboard(){
    const payload=await response.json();findings=Array.isArray(payload.findings)?payload.findings:[];
    findings.sort((a,b)=>Number(b.confidence||0)-Number(a.confidence||0));
    set('findingQueueState',findings.length+' candidate records retrieved');
-   set('findingQueueMessage','Read-only review queue · latest records, sorted by signal score.');
+   set('findingQueueMessage','Owner review actions are saved to the SENTINEL database. Your admin token is held only in this page session.');
    render();
   }catch(error){set('findingQueueState','Could not load findings');set('findingQueueMessage','Check that the Cloudflare Worker is deployed and the findings endpoint is available.');set('findingQueueCount','OFFLINE');$('#automatedFindingsList').innerHTML='<div class="empty-state"><b>Findings service unavailable.</b><p>Refresh later or check the Worker deployment.</p></div>';}
  }
+ async function reviewFinding(id,status){
+  if(!ownerToken){ownerToken=prompt('Enter your RF983 SENTINEL admin token. It will remain in this page session only, not be saved to your browser or sent to ChatGPT.')||'';}
+  if(!ownerToken)return;
+  const note=prompt('Optional private review note (leave blank if none):')||'';
+  try{
+   const response=await fetch('https://delicate-sky-99b7rf983-sentinel-api.cocora1975.workers.dev/api/v1/findings/review',{
+    method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ownerToken},
+    body:JSON.stringify({id,status,note})
+   });
+   const result=await response.json();
+   if(response.status===401){ownerToken='';throw new Error('Admin token was not accepted. Please try again.');}
+   if(!response.ok)throw new Error(result.error||('HTTP '+response.status));
+   const item=findings.find(x=>x.id===id);if(item)item.review_status=result.review_status;
+   set('findingQueueMessage','Review saved to the database. '+statusLabel(status)+'.');
+   render();
+  }catch(error){toast(error.message||'Could not save review.');}
+ }
  $('#refreshFindings').addEventListener('click',load);
  document.querySelectorAll('[data-finding-filter]').forEach(b=>b.addEventListener('click',()=>{active=b.dataset.findingFilter;document.querySelectorAll('[data-finding-filter]').forEach(x=>x.classList.toggle('active',x===b));render();}));
+ $('#automatedFindingsList').addEventListener('click',e=>{
+  const button=e.target.closest('[data-review]');if(!button)return;
+  reviewFinding(button.dataset.id,button.dataset.review);
+ });
  load();
 }
 
